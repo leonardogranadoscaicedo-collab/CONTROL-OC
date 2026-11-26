@@ -1,0 +1,863 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Root workspace document for an authenticated user in DocuCompras.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the workspace owner.",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial Molino Don Julio S.A.C. demo data has been seeded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "displayName", "seeded", "createdAt", "updatedAt"]
+    },
+    "CompanyProfileDoc": {
+      "title": "CompanyProfileDoc",
+      "description": "Corporate billing profile and defaults (contains PII isolated under /private).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "taxId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "legalRepresentative": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "city": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "website": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["PEN", "USD", "COP", "MXN", "EUR"],
+          "maxLength": 10
+        },
+        "defaultTaxRate": {
+          "type": "number"
+        },
+        "defaultPaymentTerms": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "defaultDeliveryAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "taxId",
+        "legalRepresentative",
+        "address",
+        "city",
+        "phone",
+        "email",
+        "website",
+        "defaultCurrency",
+        "defaultTaxRate",
+        "defaultPaymentTerms",
+        "defaultDeliveryAddress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AreaDoc": {
+      "title": "AreaDoc",
+      "description": "Department / cost center with budget tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "manager": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "budgetTotal": {
+          "type": "number"
+        },
+        "budgetPeriod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "color": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "code",
+        "description",
+        "manager",
+        "budgetTotal",
+        "budgetPeriod",
+        "color",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupplierDoc": {
+      "title": "SupplierDoc",
+      "description": "Registered supplier with tax and banking details.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "taxId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "contactPerson": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "city": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "bankName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "bankAccountType": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "taxId",
+        "contactPerson",
+        "phone",
+        "email",
+        "address",
+        "city",
+        "bankName",
+        "bankAccountType",
+        "bankAccountNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PurchaseOrderDoc": {
+      "title": "PurchaseOrderDoc",
+      "description": "Official purchase order generated manually or via invoice scanning.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "issueDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "deliveryDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "requester": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "approver": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "supplierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "supplierTaxId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "supplierContact": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "supplierPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "supplierEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "supplierAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "paymentCondition": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["PEN", "USD", "COP", "MXN", "EUR"],
+          "maxLength": 10
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of line items (1 to 50 items)."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "totalTax": {
+          "type": "number"
+        },
+        "totalDiscount": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["borrador", "pendiente", "aprobado", "pagado", "anulado"],
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "termsAndConditions": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "invoicePhotoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500000
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "signatures": {
+          "type": "object"
+        },
+        "relatedVoucherId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "relatedVoucherFolio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "folio",
+        "issueDate",
+        "deliveryDate",
+        "areaId",
+        "areaName",
+        "requester",
+        "approver",
+        "supplierId",
+        "supplierName",
+        "supplierTaxId",
+        "supplierContact",
+        "supplierPhone",
+        "supplierEmail",
+        "supplierAddress",
+        "paymentCondition",
+        "deliveryAddress",
+        "currency",
+        "items",
+        "subtotal",
+        "totalTax",
+        "totalDiscount",
+        "totalAmount",
+        "status",
+        "notes",
+        "termsAndConditions",
+        "signatures",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoucherDoc": {
+      "title": "VoucherDoc",
+      "description": "Payment voucher linked to a purchase order or direct expense.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "voucherType": {
+          "type": "string",
+          "enum": ["pago_orden", "gasto_directo", "recepcion_bienes"],
+          "maxLength": 32
+        },
+        "issueDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "paymentDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "supplierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "supplierTaxId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "relatedPurchaseOrderId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "relatedPurchaseOrderFolio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["transferencia", "cheque", "tarjeta_corporativa", "efectivo"],
+          "maxLength": 32
+        },
+        "bankOrigin": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "transactionReference": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "grossAmount": {
+          "type": "number"
+        },
+        "retentions": {
+          "type": "array"
+        },
+        "retentionsTotal": {
+          "type": "number"
+        },
+        "netPaidAmount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["PEN", "USD", "COP", "MXN", "EUR"],
+          "maxLength": 10
+        },
+        "beneficiaryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "beneficiaryTaxId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "preparedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "receivedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "status": {
+          "type": "string",
+          "enum": ["borrador", "pendiente", "aprobado", "pagado", "anulado"],
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "itemsSummary": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "folio",
+        "voucherType",
+        "issueDate",
+        "paymentDate",
+        "areaId",
+        "areaName",
+        "supplierId",
+        "supplierName",
+        "supplierTaxId",
+        "paymentMethod",
+        "bankOrigin",
+        "transactionReference",
+        "concept",
+        "grossAmount",
+        "retentions",
+        "retentionsTotal",
+        "netPaidAmount",
+        "currency",
+        "beneficiaryName",
+        "beneficiaryTaxId",
+        "preparedBy",
+        "approvedBy",
+        "receivedBy",
+        "status",
+        "notes",
+        "itemsSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GeneralDocumentDoc": {
+      "title": "GeneralDocumentDoc",
+      "description": "Repository document record for orders, vouchers, invoices, and attachments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["orden_compra", "comprobante_pago", "factura_proveedor", "solicitud_compra", "contrato", "otro"],
+          "maxLength": 32
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "issueDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["PEN", "USD", "COP", "MXN", "EUR"],
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["borrador", "pendiente", "aprobado", "pagado", "anulado"],
+          "maxLength": 20
+        },
+        "tags": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "referenceId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "referenceType": {
+          "type": "string",
+          "enum": ["purchase_order", "voucher"],
+          "maxLength": 32
+        },
+        "invoicePhotoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500000
+        },
+        "fileAttachmentName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "fileAttachmentSize": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "folio",
+        "title",
+        "docType",
+        "areaId",
+        "areaName",
+        "supplierName",
+        "issueDate",
+        "amount",
+        "currency",
+        "status",
+        "tags",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspace"
+      },
+      "description": "Root workspace metadata for each verified user."
+    },
+    "/users/{userId}/private/{profileId}": {
+      "schema": {
+        "$ref": "#/entities/CompanyProfileDoc"
+      },
+      "description": "Private corporate profile and settings (companyProfile) isolated from public paths."
+    },
+    "/users/{userId}/areas/{areaId}": {
+      "schema": {
+        "$ref": "#/entities/AreaDoc"
+      },
+      "description": "Departmental cost centers and budgets owned by the user."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": {
+        "$ref": "#/entities/SupplierDoc"
+      },
+      "description": "Supplier directory with tax and banking details owned by the user."
+    },
+    "/users/{userId}/purchaseOrders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/PurchaseOrderDoc"
+      },
+      "description": "Purchase orders linked to areas and suppliers owned by the user."
+    },
+    "/users/{userId}/vouchers/{voucherId}": {
+      "schema": {
+        "$ref": "#/entities/VoucherDoc"
+      },
+      "description": "Payment vouchers linked to areas, suppliers, and optional purchase orders."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": {
+        "$ref": "#/entities/GeneralDocumentDoc"
+      },
+      "description": "Indexed document repository entries owned by the user."
+    }
+  }
+}

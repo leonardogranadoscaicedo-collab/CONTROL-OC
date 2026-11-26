@@ -1,0 +1,6 @@
+{
+  "name": "DocuCompras - Control de Compras, Órdenes y Comprobantes",
+  "description": "Sistema integral para organizar y crear documentos empresariales, controlar presupuestos de compras por área, generar órdenes de compra y comprobantes de pago.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

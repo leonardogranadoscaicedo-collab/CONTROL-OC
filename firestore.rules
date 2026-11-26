@@ -1,0 +1,592 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function hasWorkspace(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val.size() <= 10 && val in ['PEN', 'USD', 'COP', 'MXN', 'EUR'];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val.size() <= 20 && val in ['borrador', 'pendiente', 'aprobado', 'pagado', 'anulado'];
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'seeded', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 150
+        && data.seeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanyProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'taxId', 'legalRepresentative', 'address', 'city',
+          'phone', 'email', 'website', 'defaultCurrency', 'defaultTaxRate',
+          'defaultPaymentTerms', 'defaultDeliveryAddress', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'taxId', 'legalRepresentative', 'address', 'city',
+          'phone', 'email', 'website', 'defaultCurrency', 'defaultTaxRate',
+          'defaultPaymentTerms', 'defaultDeliveryAddress', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.taxId is string && data.taxId.size() >= 1 && data.taxId.size() <= 64
+        && data.legalRepresentative is string && data.legalRepresentative.size() >= 1 && data.legalRepresentative.size() <= 150
+        && data.address is string && data.address.size() <= 300
+        && data.city is string && data.city.size() <= 120
+        && data.phone is string && data.phone.size() <= 64
+        && data.email is string && data.email.size() <= 150
+        && data.website is string && data.website.size() <= 200
+        && isValidCurrency(data.defaultCurrency)
+        && data.defaultTaxRate is number && data.defaultTaxRate >= 0 && data.defaultTaxRate <= 100
+        && data.defaultPaymentTerms is string && data.defaultPaymentTerms.size() <= 150
+        && data.defaultDeliveryAddress is string && data.defaultDeliveryAddress.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArea(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'code', 'description', 'manager',
+          'budgetTotal', 'budgetPeriod', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'code', 'description', 'manager',
+          'budgetTotal', 'budgetPeriod', 'color', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.description is string && data.description.size() <= 500
+        && data.manager is string && data.manager.size() <= 150
+        && data.budgetTotal is number && data.budgetTotal >= 0
+        && data.budgetPeriod is string && data.budgetPeriod.size() >= 1 && data.budgetPeriod.size() <= 100
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'taxId', 'contactPerson', 'phone',
+          'email', 'address', 'city', 'bankName', 'bankAccountType',
+          'bankAccountNumber', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'taxId', 'contactPerson', 'phone',
+          'email', 'address', 'city', 'bankName', 'bankAccountType',
+          'bankAccountNumber', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.taxId is string && data.taxId.size() >= 1 && data.taxId.size() <= 64
+        && data.contactPerson is string && data.contactPerson.size() <= 150
+        && data.phone is string && data.phone.size() <= 64
+        && data.email is string && data.email.size() <= 150
+        && data.address is string && data.address.size() <= 300
+        && data.city is string && data.city.size() <= 100
+        && data.bankName is string && data.bankName.size() <= 120
+        && data.bankAccountType is string && data.bankAccountType.size() <= 80
+        && data.bankAccountNumber is string && data.bankAccountNumber.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrderSignatures(sigs) {
+      return sigs is map
+        && sigs.keys().hasAll(['requesterSigned', 'requesterName', 'approverSigned', 'approverName'])
+        && sigs.keys().hasOnly(['requesterSigned', 'requesterName', 'approverSigned', 'approverName', 'dateSigned'])
+        && sigs.requesterSigned is bool
+        && sigs.requesterName is string && sigs.requesterName.size() <= 150
+        && sigs.approverSigned is bool
+        && sigs.approverName is string && sigs.approverName.size() <= 150
+        && (!('dateSigned' in sigs) || (sigs.dateSigned is string && sigs.dateSigned.size() <= 32));
+    }
+
+    function isValidPurchaseOrder(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'folio', 'issueDate', 'deliveryDate', 'areaId', 'areaName',
+          'requester', 'approver', 'supplierId', 'supplierName', 'supplierTaxId',
+          'supplierContact', 'supplierPhone', 'supplierEmail', 'supplierAddress',
+          'paymentCondition', 'deliveryAddress', 'currency', 'items', 'subtotal',
+          'totalTax', 'totalDiscount', 'totalAmount', 'status', 'notes',
+          'termsAndConditions', 'signatures', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'folio', 'issueDate', 'deliveryDate', 'areaId', 'areaName',
+          'requester', 'approver', 'supplierId', 'supplierName', 'supplierTaxId',
+          'supplierContact', 'supplierPhone', 'supplierEmail', 'supplierAddress',
+          'paymentCondition', 'deliveryAddress', 'currency', 'items', 'subtotal',
+          'totalTax', 'totalDiscount', 'totalAmount', 'status', 'notes',
+          'termsAndConditions', 'signatures', 'invoicePhotoUrl', 'invoiceNumber',
+          'relatedVoucherId', 'relatedVoucherFolio', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.folio is string && data.folio.size() >= 1 && data.folio.size() <= 64
+        && data.issueDate is string && data.issueDate.size() >= 8 && data.issueDate.size() <= 32
+        && data.deliveryDate is string && data.deliveryDate.size() <= 32
+        && isValidId(data.areaId)
+        && data.areaName is string && data.areaName.size() >= 1 && data.areaName.size() <= 150
+        && data.requester is string && data.requester.size() <= 150
+        && data.approver is string && data.approver.size() <= 150
+        && isValidId(data.supplierId)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 200
+        && data.supplierTaxId is string && data.supplierTaxId.size() <= 64
+        && data.supplierContact is string && data.supplierContact.size() <= 150
+        && data.supplierPhone is string && data.supplierPhone.size() <= 64
+        && data.supplierEmail is string && data.supplierEmail.size() <= 150
+        && data.supplierAddress is string && data.supplierAddress.size() <= 300
+        && data.paymentCondition is string && data.paymentCondition.size() <= 150
+        && data.deliveryAddress is string && data.deliveryAddress.size() <= 300
+        && isValidCurrency(data.currency)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.totalTax is number && data.totalTax >= 0
+        && data.totalDiscount is number && data.totalDiscount >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && isValidStatus(data.status)
+        && data.notes is string && data.notes.size() <= 2000
+        && data.termsAndConditions is string && data.termsAndConditions.size() <= 2000
+        && isValidPurchaseOrderSignatures(data.signatures)
+        && (!('invoicePhotoUrl' in data) || (data.invoicePhotoUrl is string && data.invoicePhotoUrl.size() <= 500000))
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 64))
+        && (!('relatedVoucherId' in data) || (data.relatedVoucherId is string && data.relatedVoucherId.size() <= 128))
+        && (!('relatedVoucherFolio' in data) || (data.relatedVoucherFolio is string && data.relatedVoucherFolio.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoucher(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'folio', 'voucherType', 'issueDate', 'paymentDate',
+          'areaId', 'areaName', 'supplierId', 'supplierName', 'supplierTaxId',
+          'paymentMethod', 'bankOrigin', 'transactionReference', 'concept',
+          'grossAmount', 'retentions', 'retentionsTotal', 'netPaidAmount',
+          'currency', 'beneficiaryName', 'beneficiaryTaxId', 'preparedBy',
+          'approvedBy', 'receivedBy', 'status', 'notes', 'itemsSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'folio', 'voucherType', 'issueDate', 'paymentDate',
+          'areaId', 'areaName', 'supplierId', 'supplierName', 'supplierTaxId',
+          'relatedPurchaseOrderId', 'relatedPurchaseOrderFolio',
+          'paymentMethod', 'bankOrigin', 'transactionReference', 'concept',
+          'grossAmount', 'retentions', 'retentionsTotal', 'netPaidAmount',
+          'currency', 'beneficiaryName', 'beneficiaryTaxId', 'preparedBy',
+          'approvedBy', 'receivedBy', 'status', 'notes', 'itemsSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.folio is string && data.folio.size() >= 1 && data.folio.size() <= 64
+        && data.voucherType is string && data.voucherType.size() <= 32 && data.voucherType in ['pago_orden', 'gasto_directo', 'recepcion_bienes']
+        && data.issueDate is string && data.issueDate.size() >= 8 && data.issueDate.size() <= 32
+        && data.paymentDate is string && data.paymentDate.size() <= 32
+        && isValidId(data.areaId)
+        && data.areaName is string && data.areaName.size() >= 1 && data.areaName.size() <= 150
+        && isValidId(data.supplierId)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 200
+        && data.supplierTaxId is string && data.supplierTaxId.size() <= 64
+        && (!('relatedPurchaseOrderId' in data) || (data.relatedPurchaseOrderId is string && data.relatedPurchaseOrderId.size() <= 128))
+        && (!('relatedPurchaseOrderFolio' in data) || (data.relatedPurchaseOrderFolio is string && data.relatedPurchaseOrderFolio.size() <= 64))
+        && data.paymentMethod is string && data.paymentMethod.size() <= 32 && data.paymentMethod in ['transferencia', 'cheque', 'tarjeta_corporativa', 'efectivo']
+        && data.bankOrigin is string && data.bankOrigin.size() <= 150
+        && data.transactionReference is string && data.transactionReference.size() <= 120
+        && data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 1000
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.retentions is list && data.retentions.size() <= 20 && (data.retentions.size() == 0 || data.retentions[0] is map)
+        && data.retentionsTotal is number && data.retentionsTotal >= 0
+        && data.netPaidAmount is number && data.netPaidAmount >= 0
+        && isValidCurrency(data.currency)
+        && data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 200
+        && data.beneficiaryTaxId is string && data.beneficiaryTaxId.size() <= 64
+        && data.preparedBy is string && data.preparedBy.size() <= 150
+        && data.approvedBy is string && data.approvedBy.size() <= 150
+        && data.receivedBy is string && data.receivedBy.size() <= 150
+        && isValidStatus(data.status)
+        && data.notes is string && data.notes.size() <= 2000
+        && data.itemsSummary is list && data.itemsSummary.size() <= 50 && (data.itemsSummary.size() == 0 || data.itemsSummary[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGeneralDocument(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'folio', 'title', 'docType', 'areaId', 'areaName',
+          'supplierName', 'issueDate', 'amount', 'currency', 'status',
+          'tags', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'folio', 'title', 'docType', 'areaId', 'areaName',
+          'supplierName', 'issueDate', 'amount', 'currency', 'status',
+          'tags', 'notes', 'referenceId', 'referenceType',
+          'invoicePhotoUrl', 'fileAttachmentName', 'fileAttachmentSize',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.folio is string && data.folio.size() >= 1 && data.folio.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
+        && data.docType is string && data.docType.size() <= 32 && data.docType in ['orden_compra', 'comprobante_pago', 'factura_proveedor', 'solicitud_compra', 'contrato', 'otro']
+        && isValidId(data.areaId)
+        && data.areaName is string && data.areaName.size() >= 1 && data.areaName.size() <= 150
+        && data.supplierName is string && data.supplierName.size() <= 200
+        && data.issueDate is string && data.issueDate.size() >= 8 && data.issueDate.size() <= 32
+        && data.amount is number && data.amount >= 0
+        && isValidCurrency(data.currency)
+        && isValidStatus(data.status)
+        && data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 64))
+        && data.notes is string && data.notes.size() <= 2000
+        && (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128))
+        && (!('referenceType' in data) || (data.referenceType is string && data.referenceType.size() <= 32 && data.referenceType in ['purchase_order', 'voucher']))
+        && (!('invoicePhotoUrl' in data) || (data.invoicePhotoUrl is string && data.invoicePhotoUrl.size() <= 500000))
+        && (!('fileAttachmentName' in data) || (data.fileAttachmentName is string && data.fileAttachmentName.size() <= 250))
+        && (!('fileAttachmentSize' in data) || (data.fileAttachmentSize is string && data.fileAttachmentSize.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'seeded', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Private Corporate Settings (PII Isolation)
+      match /private/{profileId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && profileId == 'companyProfile'
+          && hasWorkspace(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && profileId == 'companyProfile'
+          && isValidCompanyProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && profileId == 'companyProfile'
+          && isValidCompanyProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'taxId', 'legalRepresentative', 'address', 'city',
+              'phone', 'email', 'website', 'defaultCurrency', 'defaultTaxRate',
+              'defaultPaymentTerms', 'defaultDeliveryAddress', 'updatedAt'
+            ])
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && profileId == 'companyProfile'
+          && hasWorkspace(userId);
+      }
+
+      // Areas / Cost Centers
+      match /areas/{areaId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(areaId)
+          && hasWorkspace(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(areaId)
+          && isValidArea(incoming(), userId)
+          && incoming().id == areaId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(areaId)
+          && isValidArea(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'code', 'description', 'manager',
+              'budgetTotal', 'budgetPeriod', 'color', 'updatedAt'
+            ])
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(areaId)
+          && hasWorkspace(userId);
+      }
+
+      // Suppliers Directory
+      match /suppliers/{supplierId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(supplierId)
+          && hasWorkspace(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(supplierId)
+          && isValidSupplier(incoming(), userId)
+          && incoming().id == supplierId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(supplierId)
+          && isValidSupplier(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'taxId', 'contactPerson', 'phone', 'email',
+              'address', 'city', 'bankName', 'bankAccountType',
+              'bankAccountNumber', 'updatedAt'
+            ])
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(supplierId)
+          && hasWorkspace(userId);
+      }
+
+      // Purchase Orders
+      match /purchaseOrders/{orderId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && hasWorkspace(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidPurchaseOrder(incoming(), userId)
+          && incoming().id == orderId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId)
+          && exists(/databases/$(database)/documents/users/$(userId)/areas/$(incoming().areaId))
+          && exists(/databases/$(database)/documents/users/$(userId)/suppliers/$(incoming().supplierId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidPurchaseOrder(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'pagado'
+          && existing().status != 'anulado'
+          && (
+            // Action 1: Edit purchase order fields while open
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'folio', 'issueDate', 'deliveryDate', 'areaId', 'areaName',
+              'requester', 'approver', 'supplierId', 'supplierName', 'supplierTaxId',
+              'supplierContact', 'supplierPhone', 'supplierEmail', 'supplierAddress',
+              'paymentCondition', 'deliveryAddress', 'currency', 'items', 'subtotal',
+              'totalTax', 'totalDiscount', 'totalAmount', 'status', 'notes',
+              'termsAndConditions', 'signatures', 'invoicePhotoUrl', 'invoiceNumber',
+              'updatedAt'
+            ]) ||
+            // Action 2: Link payment voucher and mark order as paid
+            (
+              incoming().status == 'pagado'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'relatedVoucherId', 'relatedVoucherFolio', 'updatedAt'
+              ])
+            )
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && hasWorkspace(userId);
+      }
+
+      // Payment Vouchers
+      match /vouchers/{voucherId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(voucherId)
+          && hasWorkspace(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(voucherId)
+          && isValidVoucher(incoming(), userId)
+          && incoming().id == voucherId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId)
+          && exists(/databases/$(database)/documents/users/$(userId)/areas/$(incoming().areaId))
+          && exists(/databases/$(database)/documents/users/$(userId)/suppliers/$(incoming().supplierId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(voucherId)
+          && isValidVoucher(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'pagado'
+          && existing().status != 'anulado'
+          && (
+            // Action 1: Edit voucher details while draft/pending
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'folio', 'voucherType', 'issueDate', 'paymentDate',
+              'areaId', 'areaName', 'supplierId', 'supplierName', 'supplierTaxId',
+              'relatedPurchaseOrderId', 'relatedPurchaseOrderFolio',
+              'paymentMethod', 'bankOrigin', 'transactionReference', 'concept',
+              'grossAmount', 'retentions', 'retentionsTotal', 'netPaidAmount',
+              'currency', 'beneficiaryName', 'beneficiaryTaxId', 'preparedBy',
+              'approvedBy', 'receivedBy', 'status', 'notes', 'itemsSummary',
+              'updatedAt'
+            ])
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(voucherId)
+          && hasWorkspace(userId);
+      }
+
+      // Document Organizer Index
+      match /documents/{docId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && hasWorkspace(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidGeneralDocument(incoming(), userId)
+          && incoming().id == docId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId)
+          && exists(/databases/$(database)/documents/users/$(userId)/areas/$(incoming().areaId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidGeneralDocument(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Update document metadata
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'folio', 'title', 'docType', 'areaId', 'areaName',
+              'supplierName', 'issueDate', 'amount', 'currency', 'status',
+              'tags', 'notes', 'referenceId', 'referenceType',
+              'invoicePhotoUrl', 'fileAttachmentName', 'fileAttachmentSize',
+              'updatedAt'
+            ]) ||
+            // Action 2: Mark document status updated
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          && hasWorkspace(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && hasWorkspace(userId);
+      }
+    }
+  }
+}
