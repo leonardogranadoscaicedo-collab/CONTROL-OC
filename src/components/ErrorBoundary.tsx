@@ -1,6 +1,7 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw, ExternalLink } from 'lucide-react';
-import { FIREBASE_CONSOLE_DATA_URL } from '../firebase';
+import { AlertTriangle, RefreshCw, ExternalLink, LogOut } from 'lucide-react';
+import { signOut } from 'firebase/auth';
+import { auth, FIREBASE_CONSOLE_DATA_URL } from '../firebase';
 import { isQuotaExceededError } from '../services/firestoreError';
 
 interface ErrorBoundaryState {
@@ -28,9 +29,27 @@ export class ErrorBoundary extends React.Component<
     console.error('ErrorBoundary caught error:', error, info);
   }
 
+  private parseErrorDetails(): { summary: string; path?: string; op?: string } {
+    try {
+      const parsed = JSON.parse(this.state.errorMessage);
+      if (parsed && typeof parsed === 'object' && 'error' in parsed) {
+        return {
+          summary: String(parsed.error),
+          path: parsed.path ? String(parsed.path) : undefined,
+          op: parsed.operationType ? String(parsed.operationType) : undefined,
+        };
+      }
+    } catch {
+      // Not JSON
+    }
+    return { summary: this.state.errorMessage };
+  }
+
   render() {
     if (this.state.hasError) {
       const quotaHit = isQuotaExceededError(this.state.errorMessage);
+      const details = this.parseErrorDetails();
+
       return (
         <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
           <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl shadow-xl p-6 space-y-4">
@@ -64,11 +83,31 @@ export class ErrorBoundary extends React.Component<
               </a>
             )}
 
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-[11px] font-mono text-slate-600 break-all max-h-40 overflow-y-auto">
-              {this.state.errorMessage}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-[11px] font-mono text-slate-700 space-y-1 max-h-44 overflow-y-auto break-all">
+              <div>{details.summary}</div>
+              {details.op && details.path && (
+                <div className="text-slate-500">
+                  Operación: {details.op} · Ruta: {details.path}
+                </div>
+              )}
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                onClick={async () => {
+                  try {
+                    await signOut(auth);
+                  } catch {
+                    // ignore
+                  }
+                  this.setState({ hasError: false, errorMessage: '' });
+                  window.location.reload();
+                }}
+                className="flex items-center gap-2 px-3.5 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                Cerrar sesión
+              </button>
               <button
                 onClick={() => {
                   this.setState({ hasError: false, errorMessage: '' });

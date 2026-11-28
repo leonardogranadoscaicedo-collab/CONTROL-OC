@@ -26,6 +26,8 @@ interface SidebarProps {
   userEmail?: string;
   userPhotoUrl?: string;
   onLogout?: () => void;
+  isLocalMode?: boolean;
+  onConnectGoogle?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -44,6 +46,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userEmail,
   userPhotoUrl,
   onLogout,
+  isLocalMode,
+  onConnectGoogle,
 }) => {
   // Calculate budget utilization
   const totalBudget = areas.reduce((sum, a) => sum + a.budgetTotal, 0);
@@ -207,8 +211,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="truncate">Configuración Empresa</span>
         </button>
 
-        {/* Authenticated User & Sign Out */}
-        {onLogout && (
+        {/* Authenticated User & Sign Out or Local Mode Connect */}
+        {onLogout ? (
           <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {userPhotoUrl ? (
@@ -240,7 +244,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <LogOut className="w-4 h-4" />
             </button>
           </div>
-        )}
+        ) : isLocalMode && onConnectGoogle ? (
+          <div className="pt-2 border-t border-slate-800 space-y-2">
+            <div className="text-[10px] text-amber-300 font-medium px-1">
+              Modo Local (guardado en este navegador)
+            </div>
+            <button
+              onClick={onConnectGoogle}
+              className="w-full py-1.5 px-3 bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            >
+              Conectar con Google (Nube)
+            </button>
+          </div>
+        ) : null}
       </div>
     </aside>
   );

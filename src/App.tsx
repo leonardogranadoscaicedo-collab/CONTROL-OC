@@ -7,6 +7,9 @@ import {
   INITIAL_PURCHASE_ORDERS,
   INITIAL_SUPPLIERS,
   INITIAL_VOUCHERS,
+  STORAGE_KEYS,
+  loadStoredData,
+  saveStoredData,
   formatCurrency,
 } from './data/initialData';
 import { Sidebar, NavigationTab } from './components/Sidebar';
@@ -21,6 +24,7 @@ import { SuppliersView } from './components/SuppliersView';
 import { SettingsModal } from './components/SettingsModal';
 import { InvoiceScannerModal } from './components/InvoiceScannerModal';
 import { useFirebase } from './context/FirebaseContext';
+import { FIREBASE_AUTH_SETTINGS_URL } from './firebase';
 import {
   deleteDocumentFromFirestore,
   deletePurchaseOrderFromFirestore,
@@ -50,18 +54,42 @@ import {
   Building2,
   CheckCircle2,
   AlertCircle,
+  ExternalLink,
+  HardDrive,
 } from 'lucide-react';
 
 export default function App() {
-  const { user, authReady, isSigningIn, authError, signInWithGoogle, logout } = useFirebase();
+  const {
+    user,
+    authReady,
+    isSigningIn,
+    authError,
+    authErrorCode,
+    signInWithGoogle,
+    logout,
+    clearAuthError,
+  } = useFirebase();
+  const [isLocalMode, setIsLocalMode] = useState(false);
 
-  // Synchronized Firestore state
-  const [areas, setAreas] = useState<Area[]>(INITIAL_AREAS);
-  const [suppliers, setSuppliers] = useState<Supplier[]>(INITIAL_SUPPLIERS);
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(INITIAL_PURCHASE_ORDERS);
-  const [vouchers, setVouchers] = useState<Voucher[]>(INITIAL_VOUCHERS);
-  const [documents, setDocuments] = useState<GeneralDocument[]>(INITIAL_DOCUMENTS);
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(INITIAL_COMPANY_PROFILE);
+  // Synchronized Firestore or Local state
+  const [areas, setAreas] = useState<Area[]>(() =>
+    loadStoredData(STORAGE_KEYS.AREAS, INITIAL_AREAS)
+  );
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() =>
+    loadStoredData(STORAGE_KEYS.SUPPLIERS, INITIAL_SUPPLIERS)
+  );
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() =>
+    loadStoredData(STORAGE_KEYS.PURCHASE_ORDERS, INITIAL_PURCHASE_ORDERS)
+  );
+  const [vouchers, setVouchers] = useState<Voucher[]>(() =>
+    loadStoredData(STORAGE_KEYS.VOUCHERS, INITIAL_VOUCHERS)
+  );
+  const [documents, setDocuments] = useState<GeneralDocument[]>(() =>
+    loadStoredData(STORAGE_KEYS.DOCUMENTS, INITIAL_DOCUMENTS)
+  );
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(() =>
+    loadStoredData(STORAGE_KEYS.COMPANY_PROFILE, INITIAL_COMPANY_PROFILE)
+  );
 
   // Sync & Error state
   const [isWorkspaceLoading, setIsWorkspaceLoading] = useState(false);
@@ -106,6 +134,18 @@ export default function App() {
     }, 4500);
   };
 
+  // Keep localStorage synced when working in Local Mode
+  useEffect(() => {
+    if (!user && isLocalMode) {
+      saveStoredData(STORAGE_KEYS.AREAS, areas);
+      saveStoredData(STORAGE_KEYS.SUPPLIERS, suppliers);
+      saveStoredData(STORAGE_KEYS.PURCHASE_ORDERS, purchaseOrders);
+      saveStoredData(STORAGE_KEYS.VOUCHERS, vouchers);
+      saveStoredData(STORAGE_KEYS.DOCUMENTS, documents);
+      saveStoredData(STORAGE_KEYS.COMPANY_PROFILE, companyProfile);
+    }
+  }, [user, isLocalMode, areas, suppliers, purchaseOrders, vouchers, documents, companyProfile]);
+
   // Initialize workspace & attach Firestore listeners once authenticated
   useEffect(() => {
     if (!authReady || !user) {
@@ -113,6 +153,7 @@ export default function App() {
       return;
     }
 
+    setIsLocalMode(false);
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
 
@@ -159,7 +200,7 @@ export default function App() {
 
   // Handler: When an invoice is scanned/photographed
   const handleInvoiceExtracted = async (data: any, photoUrl: string) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
 
     try {
       let supplier = suppliers.find(
@@ -182,7 +223,11 @@ export default function App() {
           bankAccountType: 'Cuenta de Ahorros',
           bankAccountNumber: '',
         };
-        await saveSupplierToFirestore(user.uid, supplier);
+        if (user) {
+          await saveSupplierToFirestore(user.uid, supplier);
+        } else {
+          setSuppliers((prev) => [supplier!, ...prev]);
+        }
       }
 
       const matchedArea =
@@ -295,7 +340,7 @@ export default function App() {
 
   // Handler: Save Purchase Order
   const handleSavePurchaseOrder = async (order: PurchaseOrder, emitImmediately: boolean) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
       const docItem: GeneralDocument = {
         id: `doc-${order.id}`,
@@ -318,12 +363,25 @@ export default function App() {
         createdAt: order.createdAt,
       };
 
-      await savePurchaseOrderToFirestore(user.uid, order, docItem);
+      if (user) {
+        await savePurchaseOrderToFirestore(user.uid, order, docItem);
+        showToast('success', `Orden de Compra ${order.folio} guardada en Firebase.`);
+      } else {
+        setPurchaseOrders((prev) =>
+          prev.some((o) => o.id === order.id)
+            ? prev.map((o) => (o.id === order.id ? order : o))
+            : [order, ...prev]
+        );
+        setDocuments((prev) => [
+          docItem,
+          ...prev.filter((d) => d.referenceId !== order.id && d.folio !== order.folio),
+        ]);
+        showToast('success', `Orden de Compra ${order.folio} guardada localmente.`);
+      }
 
       setIsCreatingOrder(false);
       setEditingOrder(null);
       setOrderAreaPreset(undefined);
-      showToast('success', `Orden de Compra ${order.folio} guardada en Firebase.`);
 
       if (emitImmediately) {
         setPrintDocument({ doc: order, type: 'order' });
@@ -335,7 +393,7 @@ export default function App() {
 
   // Handler: Save Voucher
   const handleSaveVoucher = async (voucher: Voucher, linkedOrderId?: string) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
       const docItem: GeneralDocument = {
         id: `doc-${voucher.id}`,
@@ -356,12 +414,39 @@ export default function App() {
         createdAt: voucher.createdAt,
       };
 
-      await saveVoucherToFirestore(user.uid, voucher, docItem, linkedOrderId);
+      if (user) {
+        await saveVoucherToFirestore(user.uid, voucher, docItem, linkedOrderId);
+        showToast('success', `Comprobante ${voucher.folio} registrado en Firebase.`);
+      } else {
+        setVouchers((prev) =>
+          prev.some((v) => v.id === voucher.id)
+            ? prev.map((v) => (v.id === voucher.id ? voucher : v))
+            : [voucher, ...prev]
+        );
+        if (linkedOrderId) {
+          setPurchaseOrders((prev) =>
+            prev.map((o) =>
+              o.id === linkedOrderId
+                ? {
+                    ...o,
+                    status: 'pagado',
+                    relatedVoucherId: voucher.id,
+                    relatedVoucherFolio: voucher.folio,
+                  }
+                : o
+            )
+          );
+        }
+        setDocuments((prev) => [
+          docItem,
+          ...prev.filter((d) => d.referenceId !== voucher.id && d.folio !== voucher.folio),
+        ]);
+        showToast('success', `Comprobante ${voucher.folio} guardado localmente.`);
+      }
 
       setIsCreatingVoucher(false);
       setEditingVoucher(null);
       setVoucherOrderPreset(undefined);
-      showToast('success', `Comprobante ${voucher.folio} registrado en Firebase.`);
 
       setPrintDocument({ doc: voucher, type: 'voucher' });
     } catch (err) {
@@ -371,9 +456,17 @@ export default function App() {
 
   // Handler: Save Area
   const handleSaveArea = async (area: Area) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await saveAreaToFirestore(user.uid, area);
+      if (user) {
+        await saveAreaToFirestore(user.uid, area);
+      } else {
+        setAreas((prev) =>
+          prev.some((a) => a.id === area.id)
+            ? prev.map((a) => (a.id === area.id ? area : a))
+            : [...prev, area]
+        );
+      }
       showToast('success', `Área "${area.name}" guardada.`);
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -382,9 +475,17 @@ export default function App() {
 
   // Handler: Save Supplier
   const handleSaveSupplier = async (supplier: Supplier) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await saveSupplierToFirestore(user.uid, supplier);
+      if (user) {
+        await saveSupplierToFirestore(user.uid, supplier);
+      } else {
+        setSuppliers((prev) =>
+          prev.some((s) => s.id === supplier.id)
+            ? prev.map((s) => (s.id === supplier.id ? supplier : s))
+            : [...prev, supplier]
+        );
+      }
       showToast('success', `Proveedor "${supplier.name}" guardado.`);
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -393,9 +494,13 @@ export default function App() {
 
   // Handler: Delete Supplier
   const handleDeleteSupplier = async (id: string) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await deleteSupplierFromFirestore(user.uid, id);
+      if (user) {
+        await deleteSupplierFromFirestore(user.uid, id);
+      } else {
+        setSuppliers((prev) => prev.filter((s) => s.id !== id));
+      }
       showToast('success', 'Proveedor eliminado.');
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -404,10 +509,15 @@ export default function App() {
 
   // Handler: Register External Doc
   const handleRegisterExternalDoc = async (docItem: GeneralDocument) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await saveDocumentToFirestore(user.uid, docItem);
-      showToast('success', `Documento ${docItem.folio} archivado en Firebase.`);
+      if (user) {
+        await saveDocumentToFirestore(user.uid, docItem);
+        showToast('success', `Documento ${docItem.folio} archivado en Firebase.`);
+      } else {
+        setDocuments((prev) => [docItem, ...prev]);
+        showToast('success', `Documento ${docItem.folio} guardado localmente.`);
+      }
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -415,9 +525,13 @@ export default function App() {
 
   // Handler: Delete Document
   const handleDeleteDocument = async (docId: string) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await deleteDocumentFromFirestore(user.uid, docId);
+      if (user) {
+        await deleteDocumentFromFirestore(user.uid, docId);
+      } else {
+        setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      }
       showToast('success', 'Documento eliminado.');
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -426,11 +540,16 @@ export default function App() {
 
   // Handler: Save Company Profile
   const handleSaveCompanyProfile = async (profile: CompanyProfile) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     try {
-      await saveCompanyProfileToFirestore(user.uid, profile);
+      if (user) {
+        await saveCompanyProfileToFirestore(user.uid, profile);
+        showToast('success', 'Configuración de empresa guardada en Firebase.');
+      } else {
+        setCompanyProfile(profile);
+        showToast('success', 'Configuración guardada localmente.');
+      }
       setCurrency(profile.defaultCurrency);
-      showToast('success', 'Configuración de empresa guardada en Firebase.');
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -461,14 +580,24 @@ export default function App() {
 
   // Backup: Import JSON
   const handleImportBackup = (file: File) => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
         const parsed = JSON.parse(e.target?.result as string);
         if (parsed.areas && parsed.purchaseOrders) {
-          await importBackupToFirestore(user.uid, parsed);
-          showToast('success', 'Respaldo importado y sincronizado con Firebase.');
+          if (user) {
+            await importBackupToFirestore(user.uid, parsed);
+            showToast('success', 'Respaldo importado y sincronizado con Firebase.');
+          } else {
+            setAreas(parsed.areas);
+            setSuppliers(parsed.suppliers || []);
+            setPurchaseOrders(parsed.purchaseOrders || []);
+            setVouchers(parsed.vouchers || []);
+            setDocuments(parsed.documents || []);
+            if (parsed.companyProfile) setCompanyProfile(parsed.companyProfile);
+            showToast('success', 'Respaldo importado localmente.');
+          }
         } else {
           showToast('error', 'El archivo no tiene el formato válido de respaldo de DocuCompras.');
         }
@@ -482,10 +611,19 @@ export default function App() {
 
   // Reset Demo Data
   const handleResetDemoData = async () => {
-    if (!user) return;
+    if (!user && !isLocalMode) return;
     setIsWorkspaceLoading(true);
     try {
-      await resetWorkspaceToDemoFirestore(user.uid);
+      if (user) {
+        await resetWorkspaceToDemoFirestore(user.uid);
+      } else {
+        setAreas(INITIAL_AREAS);
+        setSuppliers(INITIAL_SUPPLIERS);
+        setPurchaseOrders(INITIAL_PURCHASE_ORDERS);
+        setVouchers(INITIAL_VOUCHERS);
+        setDocuments(INITIAL_DOCUMENTS);
+        setCompanyProfile(INITIAL_COMPANY_PROFILE);
+      }
       setCurrency(INITIAL_COMPANY_PROFILE.defaultCurrency);
       showToast('success', 'Datos iniciales de Molino Don Julio S.A.C. restaurados.');
     } catch (err) {
@@ -532,8 +670,9 @@ export default function App() {
     );
   }
 
-  // 2. Google Sign-In Screen
-  if (!user) {
+  // 2. Google Sign-In Screen (unless in Local Mode)
+  if (!user && !isLocalMode) {
+    const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
@@ -552,7 +691,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="p-8 space-y-5">
+          <div className="p-8 space-y-4">
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                 <Camera className="w-4 h-4 text-indigo-600 mx-auto" />
@@ -569,9 +708,41 @@ export default function App() {
             </div>
 
             {authError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authError}</span>
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{authError}</span>
+                </div>
+                {authErrorCode === 'auth/unauthorized-domain' && typeof window !== 'undefined' && (
+                  <div className="bg-white/80 border border-rose-200 rounded p-2 space-y-1.5 text-[11px]">
+                    <div className="text-slate-700 font-semibold">
+                      Dominio a autorizar en Firebase:
+                    </div>
+                    <div className="font-mono bg-slate-100 px-2 py-1 rounded text-slate-900 select-all break-all">
+                      {window.location.hostname}
+                    </div>
+                    <a
+                      href={FIREBASE_AUTH_SETTINGS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 hover:text-indigo-600 underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Ir a Firebase Authentication &rarr; Authorized domains
+                    </a>
+                  </div>
+                )}
+                {authErrorCode !== 'auth/unauthorized-domain' && typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 hover:text-indigo-600 underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Abrir aplicación en una pestaña nueva
+                  </a>
+                )}
               </div>
             )}
 
@@ -589,8 +760,38 @@ export default function App() {
               <span>{isSigningIn ? 'Iniciando sesión...' : 'Iniciar sesión con Google'}</span>
             </button>
 
+            {isInIframe && !authError && typeof window !== 'undefined' && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                ¿No abre la ventana de Google? Abrir en pestaña nueva
+              </a>
+            )}
+
+            <div className="relative flex py-1 items-center">
+              <div className="flex-grow border-t border-slate-200" />
+              <span className="shrink mx-3 text-[11px] text-slate-400">o si prefieres</span>
+              <div className="flex-grow border-t border-slate-200" />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                clearAuthError();
+                setIsLocalMode(true);
+              }}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+            >
+              <HardDrive className="w-4 h-4 text-slate-500" />
+              <span>Ingresar en Modo Local (este navegador)</span>
+            </button>
+
             <p className="text-[11px] text-center text-slate-400">
-              Tus datos están protegidos y aislados por cuenta mediante reglas de seguridad de Firestore.
+              Tus datos en la nube están protegidos y aislados por cuenta mediante reglas de seguridad de Firestore.
             </p>
           </div>
         </div>
@@ -648,10 +849,12 @@ export default function App() {
         onNewOrder={() => handleOpenNewOrder()}
         onNewVoucher={() => handleOpenNewVoucher()}
         onOpenScanner={() => setIsScannerOpen(true)}
-        userDisplayName={user.displayName || undefined}
-        userEmail={user.email || undefined}
-        userPhotoUrl={user.photoURL || undefined}
-        onLogout={logout}
+        userDisplayName={user?.displayName || undefined}
+        userEmail={user?.email || undefined}
+        userPhotoUrl={user?.photoURL || undefined}
+        onLogout={user ? logout : undefined}
+        isLocalMode={isLocalMode && !user}
+        onConnectGoogle={() => setIsLocalMode(false)}
       />
 
       {/* Main Content Area */}
@@ -850,18 +1053,27 @@ export default function App() {
                                 )}
                                 <button
                                   onClick={() => {
-                                    const relatedDocIds = documents
-                                      .filter((d) => d.referenceId === order.id)
-                                      .map((d) => d.id);
-                                    void deletePurchaseOrderFromFirestore(
-                                      user.uid,
-                                      order.id,
-                                      relatedDocIds
-                                    ).catch((err) =>
-                                      setFatalError(
-                                        err instanceof Error ? err : new Error(String(err))
-                                      )
-                                    );
+                                    if (user) {
+                                      const relatedDocIds = documents
+                                        .filter((d) => d.referenceId === order.id)
+                                        .map((d) => d.id);
+                                      void deletePurchaseOrderFromFirestore(
+                                        user.uid,
+                                        order.id,
+                                        relatedDocIds
+                                      ).catch((err) =>
+                                        setFatalError(
+                                          err instanceof Error ? err : new Error(String(err))
+                                        )
+                                      );
+                                    } else {
+                                      setPurchaseOrders((prev) =>
+                                        prev.filter((o) => o.id !== order.id)
+                                      );
+                                      setDocuments((prev) =>
+                                        prev.filter((d) => d.referenceId !== order.id)
+                                      );
+                                    }
                                   }}
                                   className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer"
                                   title="Eliminar"
@@ -967,18 +1179,25 @@ export default function App() {
                                 )}
                                 <button
                                   onClick={() => {
-                                    const relatedDocIds = documents
-                                      .filter((d) => d.referenceId === v.id)
-                                      .map((d) => d.id);
-                                    void deleteVoucherFromFirestore(
-                                      user.uid,
-                                      v.id,
-                                      relatedDocIds
-                                    ).catch((err) =>
-                                      setFatalError(
-                                        err instanceof Error ? err : new Error(String(err))
-                                      )
-                                    );
+                                    if (user) {
+                                      const relatedDocIds = documents
+                                        .filter((d) => d.referenceId === v.id)
+                                        .map((d) => d.id);
+                                      void deleteVoucherFromFirestore(
+                                        user.uid,
+                                        v.id,
+                                        relatedDocIds
+                                      ).catch((err) =>
+                                        setFatalError(
+                                          err instanceof Error ? err : new Error(String(err))
+                                        )
+                                      );
+                                    } else {
+                                      setVouchers((prev) => prev.filter((item) => item.id !== v.id));
+                                      setDocuments((prev) =>
+                                        prev.filter((d) => d.referenceId !== v.id)
+                                      );
+                                    }
                                   }}
                                   className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer"
                                   title="Eliminar"
